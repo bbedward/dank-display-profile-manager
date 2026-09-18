@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import qs.Common
 import qs.Modules.Plugins
 import qs.Widgets
@@ -22,14 +21,10 @@ PluginComponent {
     }
 
     function setProfile(profile) {
-        if (!profile || profile.name === root.activeProfileName)
+        if (!profile)
             return ;
 
-        DisplayProfileService.setProfile(profile.name, (success) => {
-            if (success)
-                postClickRefresh.restart();
-
-        });
+        DisplayProfileService.setProfile(profile.name);
     }
 
     function cycleProfile() {
@@ -70,10 +65,12 @@ PluginComponent {
     }
 
     function detailText() {
+        if (DisplayProfileService.lastError.length > 0)
+            return DisplayProfileService.lastError;
         if (root.autoEnabled)
             return "Auto profile selection is on";
 
-        return root.activeProfile ? DisplayProfileService.outputsLabel(root.activeProfile) : (DisplayProfileService.lastError.length > 0 ? DisplayProfileService.lastError : "Waiting for profiles");
+        return root.activeProfile ? DisplayProfileService.outputsLabel(root.activeProfile) : "Waiting for profiles";
     }
 
     layerNamespacePlugin: "displayProfileManager"
@@ -83,67 +80,8 @@ PluginComponent {
     popoutWidth: 420
     popoutHeight: Math.max(236, Math.min(476, 172 + root.profiles.length * 64))
 
-    Timer {
-        id: startupRefresh
-
-        property int remainingAttempts: 6
-
-        interval: 1000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (DisplayProfileService.autoEnabled || DisplayProfileService.profiles.length > 0 || DisplayProfileService.activeProfileName.length > 0 || startupRefresh.remainingAttempts <= 0) {
-                startupRefresh.stop();
-                return ;
-            }
-
-            if (DisplayProfileService.refreshing)
-                return ;
-
-            startupRefresh.remainingAttempts -= 1;
-            DisplayProfileService.refresh();
-        }
-    }
-
-    Timer {
-        interval: root.pollIntervalSeconds * 1000
-        running: root.pollingEnabled
-        repeat: true
-        triggeredOnStart: false
-        onTriggered: DisplayProfileService.refresh()
-    }
-
-    Timer {
-        id: postClickRefresh
-
-        interval: 400
-        repeat: false
-        onTriggered: DisplayProfileService.refresh()
-    }
-
-    Timer {
-        id: manualRefresh
-
-        interval: 120
-        repeat: false
-        onTriggered: DisplayProfileService.refresh()
-    }
-
-    Process {
-        id: toggleAutoProcess
-
-        command: ["dms", "ipc", "outputs", "toggleAuto"]
-        running: false
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0) {
-                DisplayProfileService.lastError = "dms ipc outputs toggleAuto exited " + exitCode;
-                return ;
-            }
-            DisplayProfileService.lastError = "";
-            DisplayProfileService.refresh();
-        }
-    }
+    Component.onCompleted: DisplayProfileService.registerWidget(root)
+    Component.onDestruction: DisplayProfileService.unregisterWidget(root)
 
     horizontalBarPill: Component {
         Row {
@@ -405,7 +343,7 @@ PluginComponent {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            enabled: !DisplayProfileService.refreshing && !DisplayProfileService.applying
+                            enabled: !DisplayProfileService.busy
                             onClicked: root.setProfile(profileRow.modelData)
                         }
 
@@ -445,14 +383,14 @@ PluginComponent {
                     text: DisplayProfileService.refreshing ? "Refreshing" : "Refresh"
                     iconName: "refresh"
                     enabled: !DisplayProfileService.refreshing
-                    onClicked: manualRefresh.restart()
+                    onClicked: DisplayProfileService.refresh()
                 }
 
                 DankButton {
-                    text: toggleAutoProcess.running ? "Toggling" : (root.autoEnabled ? "Disable auto" : "Enable auto")
+                    text: DisplayProfileService.applying ? "Applying" : (root.autoEnabled ? "Disable auto" : "Enable auto")
                     iconName: "toggle_off"
-                    enabled: !toggleAutoProcess.running
-                    onClicked: toggleAutoProcess.running = true
+                    enabled: !DisplayProfileService.busy
+                    onClicked: DisplayProfileService.toggleAuto()
                 }
 
                 StyledText {

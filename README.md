@@ -22,7 +22,7 @@ dms ipc outputs setProfile <profile>
 - Switches profiles from the popout.
 - Cycles to the next profile from the pill right-click action.
 - Can abbreviate profile names to initials in the bar.
-- Polls profile state every 15 seconds by default.
+- Polls profile state every 15 seconds by default, using one shared timer across bars.
 - Exposes the polling interval as a settings slider. Polling can also be disabled.
 
 ## Install
@@ -68,3 +68,11 @@ dms ipc call plugins reload displayProfileManager
 ```
 
 [dms]: https://github.com/AvengeMedia/DankMaterialShell
+
+Run the service regression tests with Node.js:
+
+```sh
+node tests/service.test.mjs
+```
+
+The tests simulate command responses and timing without changing display settings.

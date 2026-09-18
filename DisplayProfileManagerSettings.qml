@@ -108,7 +108,13 @@ PluginSettings {
             }
 
             StyledText {
-                text: DisplayProfileService.lastError.length > 0 ? DisplayProfileService.lastError : (DisplayProfileService.activeProfileName.length > 0 ? "Active: " + DisplayProfileService.activeProfileName : "No active profile")
+                text: {
+                    if (DisplayProfileService.lastError.length > 0)
+                        return DisplayProfileService.lastError;
+                    if (DisplayProfileService.autoEnabled)
+                        return "Auto selection enabled";
+                    return DisplayProfileService.activeProfileName.length > 0 ? "Active: " + DisplayProfileService.activeProfileName : "No active profile";
+                }
                 font.pixelSize: Theme.fontSizeSmall
                 color: DisplayProfileService.lastError.length > 0 ? Theme.error : Theme.surfaceTextMedium
                 width: parent.width
