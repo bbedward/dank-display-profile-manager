@@ -5,7 +5,6 @@ import qs.Widgets
 
 PluginSettings {
     pluginId: "displayProfileManager"
-    Component.onCompleted: DisplayProfileService.refresh()
 
     StyledText {
         text: "Display Profile Manager"
@@ -15,55 +14,10 @@ PluginSettings {
     }
 
     ToggleSetting {
-        settingKey: "pollingEnabled"
-        label: "Periodic polling"
-        description: "Periodically refresh profile state in the background. Turning this off stops refresh interval updates."
-        defaultValue: true
-    }
-
-    ToggleSetting {
         settingKey: "abbreviateProfileNames"
         label: "Abbreviate profile names"
         description: "Show abbreviated profile names and status labels in the bar."
         defaultValue: false
-    }
-
-    StyledRect {
-        width: parent.width
-        height: generalCol.implicitHeight + Theme.spacingL * 2
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainerHigh
-
-        Column {
-            id: generalCol
-
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: Theme.spacingL
-            anchors.rightMargin: Theme.spacingL
-            anchors.topMargin: Theme.spacingL
-            spacing: Theme.spacingM
-
-            StyledText {
-                text: "General"
-                font.pixelSize: Theme.fontSizeMedium
-                font.weight: Font.Bold
-                color: Theme.surfaceText
-            }
-
-            SliderSetting {
-                settingKey: "pollIntervalSeconds"
-                label: "Refresh interval"
-                description: "How often to call dms ipc outputs listProfiles."
-                defaultValue: 15
-                minimum: 5
-                maximum: 120
-                unit: "s"
-            }
-
-        }
-
     }
 
     StyledRect {
@@ -83,28 +37,11 @@ PluginSettings {
             anchors.topMargin: Theme.spacingL
             spacing: Theme.spacingM
 
-            Row {
-                width: parent.width
-                spacing: Theme.spacingM
-
-                StyledText {
-                    text: "Profiles"
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Font.Bold
-                    color: Theme.surfaceText
-                    width: parent.width - refreshButton.width - parent.spacing
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                DankButton {
-                    id: refreshButton
-
-                    text: DisplayProfileService.refreshing ? "Refreshing" : "Refresh"
-                    iconName: "refresh"
-                    enabled: !DisplayProfileService.refreshing
-                    onClicked: DisplayProfileService.refresh()
-                }
-
+            StyledText {
+                text: "Profiles"
+                font.pixelSize: Theme.fontSizeMedium
+                font.weight: Font.Bold
+                color: Theme.surfaceText
             }
 
             StyledText {

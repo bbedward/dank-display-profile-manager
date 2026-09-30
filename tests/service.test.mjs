@@ -16,73 +16,41 @@ function loadFunctions(source, context) {
 
 function createService() {
     const requests = [];
-    const deferred = [];
     const errors = [];
-    const timer = () => ({ running: false, start() { this.running = true; }, restart() { this.running = true; }, stop() { this.running = false; } });
-    const startupRefresh = timer();
-    const postApplyRefresh = timer();
     const root = {
         profiles: [{ name: 'work', outputs: ['DP-3'], active: true }],
-        activeProfileName: 'work', autoEnabled: false, lastError: '', lastRefreshText: '',
-        refreshing: false, applying: false, _refreshPending: false, _widgets: [],
-        get busy() { return this.refreshing || this.applying; }
+        activeProfileName: 'work', autoEnabled: false, lastError: '',
+        profilesLoading: false, applying: false,
+        get busy() { return this.profilesLoading || this.applying; }
     };
     loadFunctions(serviceSource, {
-        root, startupRefresh, postApplyRefresh,
+        root,
         Proc: { runCommand(id, command, callback, debounceMs, timeoutMs) { requests.push({ id, command, callback, timeoutMs }); } },
-        Qt: { formatDateTime() { return '12:00:00'; }, callLater(callback) { if (!deferred.includes(callback)) deferred.push(callback); } },
         ToastService: { showError(title, message) { errors.push({ title, message }); } }
     });
     return {
-        root, requests, errors, startupRefresh, postApplyRefresh,
+        root, requests, errors,
         respond(stdout, exitCode = 0) {
             const request = requests.shift();
             assert.ok(request, 'expected a pending command');
             request.callback(stdout, exitCode);
-        },
-        flush() { deferred.splice(0).forEach(callback => callback()); },
-        verifySwitch() { assert.equal(postApplyRefresh.running, true); postApplyRefresh.stop(); root.refresh(); }
+        }
     };
 }
 
-const profiles = 'home -> ["eDP-1","DP-3"]\nwork [active,matched] -> ["DP-3"]';
-
-test('refresh parses installed DMS output and completes both reads', () => {
+test('profile list uses IDs for active state and preserves names and outputs', () => {
     const s = createService();
-    s.root.refresh();
-    s.respond('auto: off\nactive: work');
-    assert.equal(s.root.refreshing, true);
-    s.respond(profiles);
-    assert.equal(s.root.activeProfileName, 'work');
-    assert.equal(s.root.profiles.length, 2);
-    assert.equal(s.root.profiles[1].active, true);
-    assert.equal(s.root.busy, false);
-    assert.equal(s.root.lastError, '');
-});
-
-test('auto mode is recognized and stops startup retries', () => {
-    const s = createService();
-    s.startupRefresh.start();
-    s.root.refresh();
-    s.respond('auto: on\nactive: work');
-    assert.equal(s.root.autoEnabled, true);
-    assert.equal(s.root.profiles.length, 0);
-    assert.equal(s.startupRefresh.running, false);
-    assert.equal(s.root.busy, false);
-});
-
-test('failed or malformed status preserves the previous auto state', () => {
-    for (const [output, code] of [['connection refused', 1], ['unrecognized output', 0], ['auto: maybe', 0]]) {
-        const s = createService();
-        s.root.autoEnabled = true;
-        s.root.refresh();
-        s.respond(output, code);
-        assert.equal(s.root.autoEnabled, true);
-        assert.equal(s.root.activeProfileName, 'work');
-        assert.ok(s.root.lastError);
-        assert.equal(s.requests.length, 0);
-        assert.equal(s.root.busy, false);
-    }
+    const profiles = s.root._buildProfileList({
+        a: { name: 'home [matched] -> "desk"', outputs: { 'eDP-1': {}, 'DP-3': {} } },
+        b: { name: 'work', outputs: { 'DP-3': {} } },
+        c: { name: '', outputs: { 'HDMI-A-1': {} } }
+    }, 'b');
+    assert.deepEqual(JSON.parse(JSON.stringify(profiles)), [
+        { name: 'home [matched] -> "desk"', outputs: ['eDP-1', 'DP-3'], active: false },
+        { name: 'work', outputs: ['DP-3'], active: true }
+    ]);
+    assert.equal(s.root._buildProfileList({}, 'missing').length, 0);
+    assert.equal(s.requests.length, 0);
 });
 
 test('zero-exit DMS errors and unconfirmed switches never mark a profile active', () => {
@@ -93,7 +61,6 @@ test('zero-exit DMS errors and unconfirmed switches never mark a profile active'
         assert.equal(s.root.activeProfileName, 'work');
         assert.ok(s.root.lastError);
         assert.equal(s.errors.length, 1);
-        assert.equal(s.postApplyRefresh.running, false);
         assert.equal(s.root.busy, false);
     }
 });
@@ -106,14 +73,13 @@ test('nonzero command failures preserve actionable diagnostics', () => {
     assert.equal(s.errors[0].message, 'permission denied');
 });
 
-test('switches and auto toggles cannot overlap reads or another switch', () => {
+test('switches and auto toggles cannot overlap DMS loading or another action', () => {
     const s = createService();
-    s.root.refresh();
+    s.root.profilesLoading = true;
     s.root.setProfile('home');
     s.root.toggleAuto();
-    assert.equal(s.requests.length, 1);
-    s.respond('auto: off');
-    s.respond(profiles);
+    assert.equal(s.requests.length, 0);
+    s.root.profilesLoading = false;
     s.root.setProfile('home');
     s.root.setProfile('other');
     s.root.toggleAuto();
@@ -121,76 +87,57 @@ test('switches and auto toggles cannot overlap reads or another switch', () => {
     assert.equal(s.requests[0].command.at(-1), 'home');
 });
 
-test('overlapping refresh requests coalesce into one follow-up', () => {
+test('switch guards reject automatic selection, the active profile, and empty names', () => {
     const s = createService();
-    s.root.refresh();
-    s.root.refresh();
-    s.root.refresh();
-    assert.equal(s.requests.length, 1);
-    s.respond('auto: off');
-    s.respond(profiles);
-    s.flush();
-    assert.equal(s.requests.length, 1);
-    s.respond('auto: off');
-    s.respond(profiles);
-    s.flush();
-    assert.equal(s.requests.length, 0);
-});
-
-test('a successful switch is verified without polling or a widget callback', () => {
-    const s = createService();
+    s.root.autoEnabled = true;
     s.root.setProfile('home');
-    s.root.refresh();
-    s.root.refresh();
-    assert.equal(s.requests.length, 1);
-    s.respond('PROFILE_SET_SUCCESS: home\n');
-    s.verifySwitch();
-    assert.equal(s.requests.length, 1);
-    s.respond('auto: off');
-    s.respond('home [active] -> ["eDP-1"]');
-    s.flush();
-    assert.equal(s.root.activeProfileName, 'home');
-    assert.equal(s.root.busy, false);
+    s.root.autoEnabled = false;
+    s.root.setProfile('work');
+    s.root.setProfile('');
     assert.equal(s.requests.length, 0);
-});
-
-test('auto toggle validates its response and schedules verification', () => {
-    const s = createService();
-    s.root.toggleAuto();
-    s.respond('Auto profile selection: enabled\n');
-    assert.equal(s.root.autoEnabled, true);
-    s.verifySwitch();
-    s.respond('auto: on');
-    assert.equal(s.root.busy, false);
-    s.root.toggleAuto();
-    s.respond('ERROR: unavailable');
-    assert.equal(s.root.autoEnabled, true);
     assert.equal(s.errors.length, 1);
 });
 
-test('list failures retain existing profiles and their diagnostic', () => {
+test('successful actions leave state updates to DMS and issue no verification commands', () => {
     const s = createService();
-    s.root.refresh();
-    s.respond('auto: off');
-    s.respond('ERROR: unavailable');
+    s.root.lastError = 'previous error';
+    s.root.setProfile('home');
+    s.respond('PROFILE_SET_SUCCESS: home\n');
     assert.equal(s.root.activeProfileName, 'work');
-    assert.equal(s.root.profiles.length, 1);
-    assert.equal(s.root.lastError, 'ERROR: unavailable');
+    assert.equal(s.root.profiles[0].active, true);
+    assert.equal(s.root.lastError, '');
+    assert.equal(s.root.busy, false);
+    s.root.toggleAuto();
+    s.respond('Auto profile selection: enabled\n');
+    assert.equal(s.root.autoEnabled, false);
+    assert.equal(s.root.busy, false);
+    assert.equal(s.requests.length, 0);
 });
 
-test('multiple widgets share startup and release their registrations', () => {
+test('auto toggle validates confirmation and preserves diagnostics', () => {
+    for (const [output, code] of [['ERROR: unavailable', 0], ['unexpected output', 0], ['connection refused', 1]]) {
+        const s = createService();
+        s.root.autoEnabled = true;
+        s.root.toggleAuto();
+        s.respond(output, code);
+        assert.equal(s.root.autoEnabled, true);
+        assert.ok(s.root.lastError);
+        assert.equal(s.errors.length, 1);
+        assert.equal(s.root.busy, false);
+    }
+});
+
+test('cycling handles missing active profiles, empty lists, and automatic selection', () => {
     const s = createService();
-    const first = { pollingEnabled: true, pollIntervalSeconds: 15 };
-    const second = { pollingEnabled: true, pollIntervalSeconds: 30 };
-    s.root.registerWidget(first);
-    s.root.registerWidget(second);
-    assert.equal(s.requests.length, 1);
-    assert.equal(s.root._widgets.length, 2);
-    s.root.unregisterWidget(first);
-    assert.equal(s.root._widgets.length, 1);
-    s.root.unregisterWidget(second);
-    assert.equal(s.root._widgets.length, 0);
-    assert.equal(s.startupRefresh.running, false);
+    s.root.profiles.push({ name: 'home', outputs: ['eDP-1'], active: false });
+    assert.equal(s.root.nextProfileName(), 'home');
+    s.root.activeProfileName = 'missing';
+    assert.equal(s.root.nextProfileName(), 'work');
+    s.root.autoEnabled = true;
+    assert.equal(s.root.nextProfileName(), '');
+    s.root.autoEnabled = false;
+    s.root.profiles = [];
+    assert.equal(s.root.nextProfileName(), '');
 });
 
 test('command wrapper captures stderr without interpreting arguments as shell code', () => {

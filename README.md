@@ -2,13 +2,7 @@
 
 A [Dank Material Shell][dms] plugin for selecting DMS output profiles from the DankBar.
 
-The widget reads profiles with:
-
-```sh
-dms ipc outputs listProfiles
-```
-
-and switches profiles with:
+The widget reads profile names, outputs, the active profile, and automatic selection directly from DMS's reactive state. It switches profiles with:
 
 ```sh
 dms ipc outputs setProfile <profile>
@@ -22,8 +16,8 @@ dms ipc outputs setProfile <profile>
 - Switches profiles from the popout.
 - Cycles to the next profile from the pill right-click action.
 - Can abbreviate profile names to initials in the bar.
-- Polls profile state every 15 seconds by default, using one shared timer across bars.
-- Exposes the polling interval as a settings slider. Polling can also be disabled.
+- Updates immediately when DMS profile state changes, without background polling or status commands.
+- Toggles automatic profile selection from the popout.
 
 ## Install
 
@@ -48,11 +42,9 @@ Then open DMS settings, scan for plugins, enable **Display Profile Manager**, an
 
 Settings live in **DMS Settings -> Plugins -> Display Profile Manager**.
 
-- **Refresh interval**: how often the plugin calls `dms ipc outputs listProfiles`; default is 15 seconds.
-- **Periodic polling**: enables or disables background refreshes. Manual refresh and profile switching still refresh state.
 - **Abbreviate profile names**: shows shortened text in the bar, such as `MH` for `my home`, `A` for automatic selection, and `N` when no profile is active.
 
-Profiles themselves are managed by DMS outputs. This plugin only displays and selects them.
+Profiles themselves are managed by DMS outputs. This plugin only displays and selects them. Existing polling settings from older versions are ignored; no refresh interval is needed.
 
 ## Troubleshooting
 
@@ -75,4 +67,12 @@ Run the service regression tests with Node.js:
 node tests/service.test.mjs
 ```
 
-The tests simulate command responses and timing without changing display settings.
+The tests simulate DMS state and command responses without changing display settings.
+
+With Quickshell (`qs`) installed, also run the headless QML binding tests:
+
+```sh
+node tests/reactivity.test.mjs
+```
+
+These load the real service against stub DMS modules to verify reactive updates for current DMS and the DMS 1.5 state layout, without connecting to the running shell.

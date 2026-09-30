@@ -7,10 +7,8 @@ import qs.Widgets
 PluginComponent {
     id: root
 
-    readonly property int pollIntervalSeconds: Math.max(1, (pluginData && pluginData.pollIntervalSeconds) || 15)
-    readonly property bool pollingEnabled: !pluginData || pluginData.pollingEnabled !== false
     readonly property bool abbreviateProfileNames: pluginData ? pluginData.abbreviateProfileNames === true : false
-    readonly property var profiles: DisplayProfileService.profiles || []
+    readonly property var profiles: DisplayProfileService.profiles
     readonly property bool autoEnabled: DisplayProfileService.autoEnabled
     readonly property string activeProfileName: DisplayProfileService.activeProfileName
     readonly property var activeProfile: {
@@ -80,9 +78,6 @@ PluginComponent {
     popoutWidth: 420
     popoutHeight: Math.max(236, Math.min(476, 172 + root.profiles.length * 64))
 
-    Component.onCompleted: DisplayProfileService.registerWidget(root)
-    Component.onDestruction: DisplayProfileService.unregisterWidget(root)
-
     horizontalBarPill: Component {
         Row {
             spacing: Theme.spacingXS
@@ -140,7 +135,6 @@ PluginComponent {
 
             showCloseButton: false
             spacing: Theme.spacingM
-            Component.onCompleted: DisplayProfileService.refresh()
 
             Row {
                 width: parent.width - Theme.spacingL * 2
@@ -380,26 +374,10 @@ PluginComponent {
                 spacing: Theme.spacingS
 
                 DankButton {
-                    text: DisplayProfileService.refreshing ? "Refreshing" : "Refresh"
-                    iconName: "refresh"
-                    enabled: !DisplayProfileService.refreshing
-                    onClicked: DisplayProfileService.refresh()
-                }
-
-                DankButton {
                     text: DisplayProfileService.applying ? "Applying" : (root.autoEnabled ? "Disable auto" : "Enable auto")
                     iconName: "toggle_off"
                     enabled: !DisplayProfileService.busy
                     onClicked: DisplayProfileService.toggleAuto()
-                }
-
-                StyledText {
-                    text: DisplayProfileService.lastRefreshText.length > 0 ? "Updated " + DisplayProfileService.lastRefreshText : ""
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceTextMedium
-                    height: parent.height
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: text.length > 0
                 }
 
             }
