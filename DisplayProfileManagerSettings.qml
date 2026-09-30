@@ -67,13 +67,15 @@ PluginSettings {
                     required property var modelData
 
                     width: parent.width
-                    height: 48
+                    height: profileContent.implicitHeight + Theme.spacingM * 2
                     radius: Theme.cornerRadius
                     color: row.modelData.active ? Theme.withAlpha(Theme.primary, 0.16) : Theme.nestedSurface
                     border.width: row.modelData.active ? 1 : 0
                     border.color: row.modelData.active ? Theme.primary : "transparent"
 
                     Row {
+                        id: profileContent
+
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter

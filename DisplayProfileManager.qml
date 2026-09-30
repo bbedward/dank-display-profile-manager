@@ -76,7 +76,6 @@ PluginComponent {
         root.cycleProfile();
     }
     popoutWidth: 420
-    popoutHeight: Math.max(236, Math.min(476, 172 + root.profiles.length * 64))
 
     horizontalBarPill: Component {
         Row {
@@ -133,13 +132,11 @@ PluginComponent {
         PopoutComponent {
             id: popout
 
-            showCloseButton: false
             spacing: Theme.spacingM
 
             Row {
                 width: parent.width - Theme.spacingL * 2
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: 44
                 spacing: Theme.spacingM
 
                 DankIcon {
@@ -175,35 +172,17 @@ PluginComponent {
 
                 }
 
-                Rectangle {
+                DankActionButton {
                     id: closeButton
 
-                    width: 32
-                    height: 32
-                    radius: 16
-                    color: closeArea.containsMouse ? Theme.errorHover : "transparent"
-                    anchors.top: parent.top
-
-                    DankIcon {
-                        anchors.centerIn: parent
-                        name: "close"
-                        size: Theme.iconSize - 4
-                        color: closeArea.containsMouse ? Theme.error : Theme.surfaceText
+                    iconName: "close"
+                    buttonSize: Theme.iconSizeLarge
+                    tooltipText: "Close"
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: {
+                        if (popout.closePopout)
+                            popout.closePopout();
                     }
-
-                    MouseArea {
-                        id: closeArea
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onPressed: {
-                            if (popout.closePopout)
-                                popout.closePopout();
-
-                        }
-                    }
-
                 }
 
             }
@@ -215,12 +194,14 @@ PluginComponent {
 
                 StyledRect {
                     width: parent.width
-                    height: 72
+                    height: autoSelectionContent.implicitHeight + Theme.spacingM * 2
                     radius: Theme.cornerRadius
                     color: Theme.surfaceContainerHigh
                     visible: root.autoEnabled
 
                     Row {
+                        id: autoSelectionContent
+
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
@@ -274,7 +255,7 @@ PluginComponent {
                         required property var modelData
 
                         width: parent.width
-                        height: 56
+                        height: profileContent.implicitHeight + Theme.spacingM * 2
                         radius: Theme.cornerRadius
                         color: {
                             if (profileRow.modelData.active)
@@ -289,6 +270,8 @@ PluginComponent {
                         border.color: profileRow.modelData.active ? Theme.primary : "transparent"
 
                         Row {
+                            id: profileContent
+
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
@@ -347,18 +330,21 @@ PluginComponent {
 
                 StyledRect {
                     width: parent.width
-                    height: 56
+                    height: emptyProfilesText.implicitHeight + Theme.spacingM * 2
                     radius: Theme.cornerRadius
                     color: Theme.surfaceContainerHigh
                     visible: !root.autoEnabled && root.profiles.length === 0
 
                     StyledText {
+                        id: emptyProfilesText
+
                         anchors.centerIn: parent
                         width: parent.width - Theme.spacingL * 2
                         text: DisplayProfileService.lastError.length > 0 ? DisplayProfileService.lastError : "No display profiles found"
                         color: DisplayProfileService.lastError.length > 0 ? Theme.error : Theme.surfaceTextMedium
                         font.pixelSize: Theme.fontSizeSmall
                         horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
                         elide: Text.ElideRight
                         maximumLineCount: 2
                     }
@@ -370,7 +356,6 @@ PluginComponent {
             Row {
                 width: parent.width - Theme.spacingL * 2
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: 40
                 spacing: Theme.spacingS
 
                 DankButton {
